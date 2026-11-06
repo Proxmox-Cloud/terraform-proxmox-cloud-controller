@@ -793,6 +793,10 @@ resource "kubernetes_job_v1" "init_job" {
     ]
   }
 
+  timeouts {
+    create = "10m"
+  }
+
   metadata {
     name      = "pve-cloud-init-${local.cloud_controller_version}"
     namespace = kubernetes_namespace.pve_cloud_controller.metadata[0].name
