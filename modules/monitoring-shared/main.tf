@@ -29,7 +29,7 @@ locals {
       name = vm.name
       stack_domain = one([for tag in split(";", vm.tags) : tag if endswith(tag, local.cluster_vars.pve_cloud_domain)])
     }
-    if contains(keys(vm), "blake_vars") && contains(keys(vm["blake_vars"]), "install_prom_systemd_exporter") && vm["blake_vars"]["install_prom_systemd_exporter"]
+    if contains(keys(vm), "blake_vars") && contains(keys(vm["blake_vars"]["vm_vars"]), "install_prom_systemd_exporter") && vm["blake_vars"]["vm_vars"]["install_prom_systemd_exporter"]
   ] : []
 
   stack_domains = distinct([for vm in local.vms_with_exporter : vm.stack_domain])
@@ -40,6 +40,16 @@ locals {
       for vm in local.vms_with_exporter : vm if vm.stack_domain == domain
     ]
   })
+
+  # non k8s vms come with prometheus node exporter installed per default
+  # this is used to collect disk metrics (as opposed to k8s where nodes get the exporter via a daemonset from the kube prom helmchart)
+  non_k8s_vms = var.monitor_proxmox_cluster ? [
+    for vm in jsondecode(data.pxc_cloud_vms.vms[0].vms_json) : {
+      name = vm.name
+      stack_domain = one([for tag in split(";", vm.tags) : tag if endswith(tag, local.cluster_vars.pve_cloud_domain)])
+    }
+    if contains(keys(vm), "blake_vars") && !contains(keys(vm["blake_vars"]["self_params"]), "k8s_roles")
+  ] : []
 }
 
 output "scrape_config" {
