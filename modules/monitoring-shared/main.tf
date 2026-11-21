@@ -24,7 +24,7 @@ locals {
   ceph_mon_hosts = var.monitor_proxmox_cluster ? split(" ",trimspace(regex("mon_host\\s=\\s([0-9. ]+)", data.pxc_ceph_access.ceph_access[0].ceph_conf)[0])) : []
 
   # prefilter terraform if stream is stupid
-  vms_with_exporter = var.monitor_proxmox_cluster ? [
+  vms_with_systemd_exporter = var.monitor_proxmox_cluster ? [
     for vm in jsondecode(data.pxc_cloud_vms.vms[0].vms_json) : {
       name = vm.name
       stack_domain = one([for tag in split(";", vm.tags) : tag if endswith(tag, local.cluster_vars.pve_cloud_domain)])
@@ -32,12 +32,12 @@ locals {
     if contains(keys(vm), "blake_vars") && contains(keys(vm["blake_vars"]["vm_vars"]), "install_prom_systemd_exporter") && vm["blake_vars"]["vm_vars"]["install_prom_systemd_exporter"]
   ] : []
 
-  stack_domains = distinct([for vm in local.vms_with_exporter : vm.stack_domain])
+  systemd_stack_domains = distinct([for vm in local.vms_with_systemd_exporter : vm.stack_domain])
 
   systemd_mon_vms_grouped = tomap({
-    for domain in local.stack_domains :
+    for domain in local.systemd_stack_domains :
     domain => [
-      for vm in local.vms_with_exporter : vm if vm.stack_domain == domain
+      for vm in local.vms_with_systemd_exporter : vm if vm.stack_domain == domain
     ]
   })
 
@@ -48,8 +48,17 @@ locals {
       name = vm.name
       stack_domain = one([for tag in split(";", vm.tags) : tag if endswith(tag, local.cluster_vars.pve_cloud_domain)])
     }
-    if contains(keys(vm), "blake_vars") && !contains(keys(vm["blake_vars"]["self_params"]), "k8s_roles")
+    if contains(keys(vm), "pxc_inventory") && vm["pxc_inventory"]["plugin"] == "pxc.cloud.qemu_inv"
   ] : []
+
+  node_stack_domains = distinct([for vm in local.non_k8s_vms : vm.stack_domain])
+
+  node_vms_grouped = tomap({
+    for domain in local.node_stack_domains :
+    domain => [
+      for vm in local.non_k8s_vms : vm if vm.stack_domain == domain
+    ]
+  })
 }
 
 output "scrape_config" {
@@ -65,6 +74,19 @@ output "scrape_config" {
                         for stack_domain, vms in local.systemd_mon_vms_grouped : {
                             targets = [
                                 for mon_vm in vms : "${mon_vm.name}.${join(".", slice(split(".", mon_vm.stack_domain), 1, length(split(".", mon_vm.stack_domain))))}:9558"
+                            ]
+                            labels = {
+                                "stack" = stack_domain
+                            }
+                        }
+                    ]
+                },
+                {
+                    job_name = "vms-node"
+                    static_configs = [
+                        for stack_domain, vms in local.node_vms_grouped : {
+                            targets = [
+                                for node_vm in vms : "${node_vm.name}.${join(".", slice(split(".", node_vm.stack_domain), 1, length(split(".", node_vm.stack_domain))))}:9100"
                             ]
                             labels = {
                                 "stack" = stack_domain

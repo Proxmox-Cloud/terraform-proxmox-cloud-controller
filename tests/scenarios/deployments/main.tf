@@ -271,3 +271,6 @@ resource "kubernetes_pod" "fio_tester" {
 
   }
 }
+
+data "pxc_cloud_vms" "vms" {
+}
