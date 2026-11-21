@@ -6,7 +6,7 @@ terraform {
     }
     pxc = {
       source = "Proxmox-Cloud/pxc"
-      version = "~>3.7.4" # pxc sed ci - DONT REMOVE COMMENT!
+      version = "3.8.0-rc0" # pxc sed ci - DONT REMOVE COMMENT!
     }
   }
 }
