@@ -410,11 +410,12 @@ locals {
   ]
 
   # for some generic namespaces we define overwrites here, this only works though for deployments that are part of proxmox clouds core deployments
+  # this will completely replace error_base_filter in the rule generation
   k8s_ns_specific_base_expressions = {
-    "nginx-ingress" = "kubernetes.pod_namespace: \"nginx-ingress\" and stream: \"stderr\""
+    "nginx-ingress" = "!level: i(info) AND kubernetes.pod_namespace: \"nginx-ingress\" AND stream: \"stderr\" AND !~\"W1212\"" # ignore service no endpoint warning
     # bug / bad code in k8s 1.32 for controller manager logging fallback as error, exclude to keep alerts clean
     # also at startup WXXXX warnings for attempted connections that dont affect functionality
-    "kube-system" = "${local.error_base_filter} AND !\"falling back\" AND !~\"W\\\\d+\\\\s.*addrConn.createTransport\" AND kubernetes.pod_namespace: \"kube-system\""
+    "kube-system" = "${local.error_base_filter} AND !\"[INFO]\" AND !\"falling back\" AND !~\"W\\\\d+\\\\s.*addrConn.createTransport\" AND kubernetes.pod_namespace: \"kube-system\""
   }
 
   # for monitoring system namespaces, we still need to substract namespace specific alert rules to avoid
@@ -444,12 +445,12 @@ locals {
   journald_service_specific_base_expressions = {
     # named errors use syslogs priorities, anything below 5 is warning / error / critical
     "named.service" = "_SYSTEMD_UNIT: named.service and PRIORITY: <=4"
-    # etcd fires warning messages on health checks, error comes in at priority 6 (Informational)
-    # todo: should be optimized in prometheus alert 
-    "etcd.service" = "_SYSTEMD_UNIT: etcd.service and PRIORITY: <=5"
+    # etcd fires warning messages on health checks
+    "etcd.service" = "_SYSTEMD_UNIT: etcd.service and level: i(error)" # warnings are too speciifc
     # kubelet service / containerd also logs a bunch of errors with priority 6
     "kubelet.service" = "_SYSTEMD_UNIT: kubelet.service and PRIORITY: <=5"
     "containerd.service" = "_SYSTEMD_UNIT: containerd.service and PRIORITY: <=5"
+    "smartctl_exporter.service" = "_SYSTEMD_UNIT: smartctl_exporter.service and level: i(error)" # warnings are too speciifc
   }
 
   journald_base_exclude_services = concat(keys(local.journald_service_specific_base_expressions), keys(var.victorialogs_systemd_override_expressions))
