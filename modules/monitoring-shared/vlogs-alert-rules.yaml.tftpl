@@ -76,7 +76,7 @@ server:
           type: vlogs
           rules:
             - alert: "K8S Container High Log Volume"
-              expr: '_time:1h AND kubernetes.container_name:* | stats by (kubernetes.container_name, kubernetes.pod_namespace, kubernetes.pod_name, pve_stack) count() as log_count | filter log_count:>${log_volume_warning_threshold}'
+              expr: '_time:1h AND ${k8s_ns_filter} AND kubernetes.container_name:* | stats by (kubernetes.container_name, kubernetes.pod_namespace, kubernetes.pod_name, pve_stack) count() as log_count | filter log_count:>${log_volume_warning_threshold}'
               labels:
                 severity: '{{ if gt $value ${log_volume_critical_threshold}.0 }}critical{{ else }}warning{{ end }}'
                 namespace: '{{ index $labels "kubernetes.pod_namespace" }}'
